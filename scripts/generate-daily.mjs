@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { XMLParser } from 'fast-xml-parser';
+import { hasStaccatoParagraph } from './prose-rhythm.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OUTPUT_DIR = path.join(ROOT, 'src/content/writing');
@@ -167,21 +168,13 @@ function parseDraft(raw) {
   const allowedTopics = ['AI & PMM', 'Positioning', 'Customer Insight', 'GTM', 'Enablement'];
   const packetByUrl = new Map(globalThis.packet.map((item) => [normalizeUrl(item.url), item]));
   const words = String(draft.body || '').trim().split(/\s+/).length;
-  const hasStaccatoParagraph = String(draft.body || '').split(/\n\s*\n/).some((paragraph) => {
-    const sentences = paragraph.replace(/[#>*_`-]/g, '').match(/[^.!?]+[.!?]+/g) || [];
-    let shortRun = 0;
-    return sentences.some((sentence) => {
-      shortRun = sentence.trim().split(/\s+/).length <= 7 ? shortRun + 1 : 0;
-      return shortRun >= 3;
-    });
-  });
 
   if (!draft.title || !draft.description || !draft.body) throw new Error('Draft is missing required fields.');
   if (!allowedTopics.includes(draft.topic)) throw new Error(`Invalid topic: ${draft.topic}`);
   if (words < (isSunday ? 700 : 350)) throw new Error(`Draft is too short: ${words} words.`);
   if (words > (isSunday ? 1400 : 850)) throw new Error(`Draft is too long: ${words} words.`);
   if (/in today'?s|fast-paced landscape|game-changer|\bdelve\b|\bunlock\b|revolutioni[sz]e/i.test(draft.body)) throw new Error('Draft failed the language quality gate.');
-  if (hasStaccatoParagraph || /\bThis is where\b|\bThen everything changed\b|\bThe goal is not\b/i.test(draft.body)) throw new Error('Draft failed the prose rhythm quality gate.');
+  if (hasStaccatoParagraph(draft.body) || /\bThis is where\b|\bThen everything changed\b|\bThe goal is not\b/i.test(draft.body)) throw new Error('Draft failed the prose rhythm quality gate.');
   const validSources = asArray(draft.sources)
     .map((source) => packetByUrl.get(normalizeUrl(source.url)))
     .filter(Boolean)
